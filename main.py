@@ -1,12 +1,15 @@
 from pathlib import Path
 from urllib.request import Request, urlopen
 
-data_directory = Path("./data")
-data_directory.mkdir(exist_ok=True)
+
+def get_data_directory() -> Path:
+    data_directory = Path("./data")
+    data_directory.mkdir(exist_ok=True)
+    return data_directory
 
 
-def download_github_status_page(page: int) -> None:
-    target_file = data_directory / f"page-{page}.json"
+def download_github_status_page(page: int, target_directory: Path) -> None:
+    target_file = target_directory / f"page-{page}.json"
     if target_file.exists():
         print(f"Not downloading page {page}, {target_file} already exists.")
         return
@@ -21,8 +24,9 @@ def download_github_status_page(page: int) -> None:
 
 
 def download_github_status():
+    data_directory = get_data_directory()
     for i in range(1, 101):
-        download_github_status_page(i)
+        download_github_status_page(i, data_directory)
 
 
 if __name__ == '__main__':
