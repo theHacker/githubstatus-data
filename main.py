@@ -1,6 +1,6 @@
 import matplotlib.pyplot as plt
 from matplotlib.ticker import MultipleLocator, FuncFormatter
-from matplotlib.dates import MonthLocator, DateFormatter, ConciseDateFormatter, AutoDateLocator
+from matplotlib.dates import MonthLocator, DateFormatter, YearLocator
 import csv
 from datetime import timedelta, datetime
 from pathlib import Path
@@ -138,9 +138,9 @@ def generate_chart(csv_data: List[List[any]]) -> None:
     ax2.set_xlabel('Month')
     ax2.set_ylabel('Sum Outage')
 
-    ax2.xaxis.set_major_locator(MonthLocator(interval=24))
+    ax2.xaxis.set_major_locator(YearLocator(2))
     ax2.xaxis.set_major_formatter(DateFormatter("%Y"))
-    ax2.xaxis.set_minor_locator(MonthLocator(interval=3))
+    ax2.xaxis.set_minor_locator(MonthLocator(bymonth=[1, 4, 7, 10]))
     ax2.yaxis.set_major_locator(MultipleLocator(24 * 60 * 60))
     ax2.yaxis.set_major_formatter(FuncFormatter(format_seconds))
 
