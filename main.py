@@ -144,6 +144,21 @@ def generate_chart(csv_data: List[List[any]]) -> None:
     ax2.yaxis.set_major_locator(MultipleLocator(24 * 60 * 60))
     ax2.yaxis.set_major_formatter(FuncFormatter(format_seconds))
 
+    ms_bought_github = datetime(2018, 10, 26)
+    third_largest_ddos_attack = datetime(2018, 2, 28)
+
+    ax1.annotate("Micro$oft bought\nGitHub", xy=(ms_bought_github, 0),
+                 xytext=(8, 190), textcoords='offset pixels',
+                 fontsize='small', ha='left', color='blue')
+    ax1.axvline(x=ms_bought_github, color='blue', lw=0.5)
+    ax2.axvline(x=ms_bought_github, color='blue', lw=0.5)
+
+    ax2.annotate("Largest DDoS attack ever\nup to this point", xy=(third_largest_ddos_attack, 20),
+                 xytext=(-8, 200), textcoords='offset pixels',
+                 fontsize='x-small', ha='right', color='red')
+    ax1.axvline(x=third_largest_ddos_attack, color='red', lw=0.5)
+    ax2.axvline(x=third_largest_ddos_attack, color='red', lw=0.5)
+
     png_file = "data/chart.png"
     plt.savefig(png_file, dpi=200)
     print(f"Generated chart in {png_file}.")
