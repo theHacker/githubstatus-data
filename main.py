@@ -1,5 +1,12 @@
+import csv
+from datetime import timedelta, datetime
 from pathlib import Path
+from typing import List
 from urllib.request import Request, urlopen
+import json
+import re
+
+MAX_PAGE = 100
 
 
 def get_data_directory() -> Path:
@@ -25,9 +32,122 @@ def download_github_status_page(page: int, target_directory: Path) -> None:
 
 def download_github_status():
     data_directory = get_data_directory()
-    for i in range(1, 101):
+    for i in range(1, MAX_PAGE + 1):
         download_github_status_page(i, data_directory)
 
 
-if __name__ == '__main__':
+def read_data() -> List[dict]:
+    data_directory = get_data_directory()
+
+    data = []
+    for page in range(1, MAX_PAGE + 1):
+        json_file = data_directory / f"page-{page}.json"
+
+        with json_file.open("r", encoding="utf-8") as f:
+            data.append(json.load(f))
+
+    print("All data read.")
+    return data
+
+
+def calc_incident_duration(incident: dict) -> timedelta:
+    pattern = (
+        r"(?:(\w+) <var data-var='date'>(\d+)</var>, )?<var data-var='time'>(\d+:\d+)</var>"
+        r" - "
+        r"(?:(\w+) <var data-var='date'>(\d+)</var>, )?<var data-var='time'>(\d+:\d+)</var>"
+        r" UTC"
+    )
+
+    timestamp = incident['timestamp']
+    match = re.fullmatch(pattern, timestamp)
+
+    if not match:
+        raise ValueError(f"Could not parse timestamp: '{timestamp}'")
+
+    # Use any fix year, use leap year so we don't crash on Feb 29
+    start = datetime.strptime(f"2004 {match[1]} {match[2]} {match[3]}", "%Y %b %d %H:%M")
+    end = datetime.strptime(f"2004 {match[4] or match[1]} {match[5] or match[2]} {match[6]}", "%Y %b %d %H:%M")
+    assert start.month <= end.month  # No year overflow
+
+    return end - start
+
+
+def analyze_data(data: List[dict]) -> None:
+    # Structure incidents by month, we don't care about the rest
+    months = [month for data_row in data for month in data_row['months']]
+
+    # Analyze incidents (old to new) and collect into CSV data
+    csv_data = [[
+        "Month",
+        "Critical incidents",
+        "Major incidents",
+        "Minor incidents",
+        "Maintenances",
+        "\"None\" incidents",
+        "Other incidents",
+        "Outage duration (Sum)",
+        "Outage duration (Min)",
+        "Outage duration (Max)",
+        "Outage duration (Avg per day)"
+    ]]
+
+    for month in reversed(months):
+        critical_count = 0
+        major_count = 0
+        minor_count = 0
+        maintenance_count = 0
+        none_count = 0
+        other_count = 0
+        incident_duration_sum = timedelta(0)
+        incident_duration_min = timedelta.max
+        incident_duration_max = timedelta.min
+        for incident in month.get('incidents', []):
+            match incident['impact']:
+                case "critical":
+                    critical_count = critical_count + 1
+                case "major":
+                    major_count = major_count + 1
+                case "minor":
+                    minor_count = minor_count + 1
+                case "maintenance":
+                    maintenance_count = maintenance_count + 1
+                case "none":
+                    none_count = none_count + 1
+                case _:
+                    other_count = other_count + 1
+
+            incident_duration = calc_incident_duration(incident)
+            incident_duration_sum = incident_duration_sum + incident_duration
+            incident_duration_min = min(incident_duration_min, incident_duration)
+            incident_duration_max = max(incident_duration_max, incident_duration)
+
+        csv_data.append([
+            f"{month['name']} {month['year']}",
+            critical_count,
+            major_count,
+            minor_count,
+            maintenance_count,
+            none_count,
+            other_count,
+            incident_duration_sum.total_seconds(),
+            0.0 if incident_duration_min == timedelta.max else incident_duration_min.total_seconds(),
+            0.0 if incident_duration_max == timedelta.min else incident_duration_max.total_seconds(),
+            incident_duration_sum.total_seconds() / month['days']
+        ])
+
+    # Write output CSV
+    csv_file = get_data_directory() / "analysis.csv"
+    with csv_file.open("w", newline="", encoding="utf-8") as f:
+        csv.writer(f).writerows(csv_data)
+
+    print(f"All done. Check the results in {csv_file}.")
+
+
+def main() -> None:
     download_github_status()
+    data = read_data()
+    analyze_data(data)
+
+
+if __name__ == '__main__':
+    main()
