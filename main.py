@@ -1,3 +1,6 @@
+import matplotlib.pyplot as plt
+from matplotlib.ticker import MultipleLocator, FuncFormatter
+from matplotlib.dates import MonthLocator, DateFormatter, ConciseDateFormatter, AutoDateLocator
 import csv
 from datetime import timedelta, datetime
 from pathlib import Path
@@ -72,6 +75,80 @@ def calc_incident_duration(incident: dict) -> timedelta:
     return end - start
 
 
+def format_seconds(total_seconds, _pos):
+    days = int(total_seconds) // 86400
+    total_seconds = total_seconds - days * 86400
+
+    hours = int(total_seconds) // 3600
+    total_seconds = total_seconds - hours * 3600
+
+    minutes = int(total_seconds) // 60
+    total_seconds = total_seconds - minutes * 60
+
+    seconds = int(total_seconds) % 60
+
+    parts = []
+    if days > 0:
+        parts.append(f"{days}d")
+    if hours > 0:
+        parts.append(f"{hours}h")
+    if minutes > 0:
+        parts.append(f"{minutes}m")
+    if seconds > 0:
+        parts.append(f"{seconds}s")
+
+    return " ".join(parts)
+
+
+def generate_chart(csv_data: List[List[any]]) -> None:
+    fig, (ax1, ax2) = plt.subplots(2, 1, sharex=True, layout='tight')
+    fig.suptitle('GitHub Outages per Month', fontsize=14, fontweight='bold')
+
+    # Cut headers
+    csv_data = csv_data[1:]
+
+    # No data before 2010
+    csv_data = csv_data[112:]
+
+    months = [datetime.strptime(row[0], "%B %Y") for row in csv_data]
+    incidents_by_severity = {
+        'Critical': [row[1] for row in csv_data],
+        'Major': [row[2] for row in csv_data],
+        'Minor': [row[3] for row in csv_data],
+        'Maintenance': [row[4] for row in csv_data],
+        '"None"': [row[5] for row in csv_data],
+        'Other': [row[6] for row in csv_data],
+    }
+    colors = ['red', 'orange', 'gold', 'cyan', 'pink', 'gray']
+
+    ax1.stackplot(months, incidents_by_severity.values(), labels=incidents_by_severity.keys(), colors=colors)
+    ax1.margins(0)
+    ax1.legend(ncols=3, fontsize='small')
+    ax1.grid(which='major', axis='y', alpha=0.25)
+    ax1.grid(which='major', axis='x', alpha=0.25, ls='--')
+    ax1.grid(which='minor', axis='both', alpha=0.1)
+    ax1.set_ylabel('Number of Incidents')
+    ax1.yaxis.set_minor_locator(MultipleLocator(1))
+
+    ax2.plot(months, [row[7] for row in csv_data], lw=1, color='green')
+    ax2.margins(0)
+    ax2.grid(which='major', axis='y', alpha=0.25)
+    ax2.grid(which='major', axis='x', alpha=0.25, ls='--')
+    ax2.grid(which='minor', axis='both', alpha=0.1)
+    ax2.set_xlabel('Month')
+    ax2.set_ylabel('Sum Outage')
+
+    ax2.xaxis.set_major_locator(MonthLocator(interval=24))
+    ax2.xaxis.set_major_formatter(DateFormatter("%Y"))
+    ax2.xaxis.set_minor_locator(MonthLocator(interval=3))
+    ax2.yaxis.set_major_locator(MultipleLocator(24 * 60 * 60))
+    ax2.yaxis.set_major_formatter(FuncFormatter(format_seconds))
+
+    png_file = "data/chart.png"
+    plt.savefig(png_file, dpi=200)
+    print(f"Generated chart in {png_file}.")
+
+
 def analyze_data(data: List[dict]) -> None:
     # Structure incidents by month, we don't care about the rest
     months = [month for data_row in data for month in data_row['months']]
@@ -141,6 +218,9 @@ def analyze_data(data: List[dict]) -> None:
         csv.writer(f).writerows(csv_data)
 
     print(f"All done. Check the results in {csv_file}.")
+
+    # Generate chart
+    generate_chart(csv_data)
 
 
 def main() -> None:
